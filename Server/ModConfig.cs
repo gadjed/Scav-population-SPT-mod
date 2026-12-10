@@ -30,6 +30,8 @@ public class ModConfig
     [
         "laboratory",
         "labyrinth",
-        "hideout"
+        "hideout",
+        "icebreaker",
+        "terminal"
     ];
 }

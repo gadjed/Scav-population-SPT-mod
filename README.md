@@ -1,48 +1,52 @@
 # Scav Population
 
-**SPT 4.0.13 Compatible**
+**SPT 4.1.6** · server mod + optional client overlay · Fika co-op safe (the host server decides the waves)
 
+Keeps raids populated after the early wave dump: scav reinforcement waves and PMC squads (1–4)
+are added across the whole raid, not only the first 10–15 minutes.
 
-> **Superseded for Questing Bots users:** continuous scav/PMC population is now built into [Questing Bots Continuous](https://github.com/gadjed/QuestingBots-Continuous-SPT-mod). Do not run both mods together.
-
-Keeps raids populated after the early wave dump: continuous scav reinforcements, PMC squads (1–4), and optional AFK-bot relocation closer to the player.
-
-Developed and tested against **SPT 4.0.13**.
-
-[Latest release](https://github.com/gadjed/Scav-population-SPT-mod/releases/latest) · [License: MIT](LICENSE)
+**GUID:** `gadjed.scavpopulation` · **Version:** 1.1.0 · **Author:** gadjed · [License: MIT](LICENSE)
 
 ## Features
 
-- **Server:** adds scav reinforcement waves across the full raid (not only the first 10–15 minutes)
-- **Server:** spawns **PMC squads of 1–4** on a repeating pulse
-- **Client (optional):** detects AFK / standby bots far from you and teleports them onto NavMesh near the player
-- Additive to vanilla waves (does not wipe the map’s original spawn table)
-- Configurable via `config.json` (server) and F12 (client)
+- Adds scav reinforcement waves on a repeating pulse until shortly before extract time
+- Adds **PMC squads of 1–4** (BEAR/USEC) on the same pulse
+- Additive to the map's own waves (does not wipe the original spawn table)
+- Optional client overlay: **"PMC: X  |  Bots: Y"** (alive PMC bots / all alive AI) in the
+  top-left corner during a raid. Works on Fika clients too (counts the host's bots)
+- Leaves story/scripted maps alone: **Icebreaker, Terminal, Labyrinth** (and Labs, Hideout) are
+  skipped by default, so their authored waves, cutscenes and triggers stay exactly as the map mod
+  made them
 
 ## Install
 
-1. Download `ScavPopulation-*.zip` from [Releases](https://github.com/gadjed/Scav-population-SPT-mod/releases)
-2. Extract into your **SPT game root** (folder with `SPT.Server.exe` / `user/`)
-3. Restart the SPT server (and game client if you use the AFK plugin)
-
-Paths inside the zip:
+Copy into the SPT **game root** and restart the SPT server:
 
 ```text
-user/mods/ScavPopulation/ScavPopulation.dll
-user/mods/ScavPopulation/config.json
+SPT_Runtime/user/mods/ScavPopulation/ScavPopulation.dll
+SPT_Runtime/user/mods/ScavPopulation/config.json
+```
+
+For the in-raid counter, also copy the client plugin (every player who wants to see it):
+
+```text
 BepInEx/plugins/ScavPopulation.Client.dll
 ```
 
-Server log should show lines like:
+The population itself needs nothing on the clients.
+
+The server log shows a line per map and a summary:
 
 ```text
-[ScavPopulation] bigmap: +N scav wave(s), +M PMC squad(s) across X pulse(s)
+[ScavPopulation] bigmap: +N scav wave(s), +M PMC squad(s) across X pulse(s) (raid Ns).
 [ScavPopulation] Ready on N map(s): ...
 ```
 
-## Config (server)
+With `"Debug": true` the log also lists every skipped map.
 
-Edit `user/mods/ScavPopulation/config.json`:
+## Config
+
+Edit `SPT_Runtime/user/mods/ScavPopulation/config.json` (server restart required):
 
 ```json
 {
@@ -61,7 +65,7 @@ Edit `user/mods/ScavPopulation/config.json`:
   "PmcSquadsPerInterval": 1,
   "PmcDifficulty": "normal",
   "ExtendBotStop": true,
-  "SkipMaps": ["laboratory", "labyrinth", "hideout"]
+  "SkipMaps": ["laboratory", "labyrinth", "hideout", "icebreaker", "terminal"]
 }
 ```
 
@@ -74,40 +78,40 @@ Edit `user/mods/ScavPopulation/config.json`:
 | `PmcSquadMinSize` / `PmcSquadMaxSize` | PMC squad size (clamped 1–4) |
 | `PmcSquadsPerInterval` | PMC squads added each pulse |
 | `ExtendBotStop` | Extends the map bot-stop window toward raid end |
-| `SkipMaps` | Location ids to leave untouched |
+| `SkipMaps` | Maps to leave untouched. Matched against the location key, its `Id` and its `Name`, so modded maps (e.g. `icebreaker`) work |
 
-## Config (client / F12)
+The mod runs after every other mod has loaded (`OnLoadOrder.PostLoad + 1`), so maps added by
+other mods are already registered when `SkipMaps` is checked.
+
+## Overlay (F12 → Scav Population Overlay)
 
 | Setting | Default | Description |
-|---------|---------|-------------|
-| Enabled | true | Master toggle for AFK relocator |
-| StartAfterSeconds | 180 | Wait after raid start |
-| CheckIntervalSeconds | 45 | Scan interval |
-| AfkSeconds | 60 | Still-time to count as AFK |
-| MinDistanceFromPlayer | 100 | Only relocate bots farther than this |
-| TeleportMin/MaxDistance | 80–140 | Destination ring around the player |
-| MaxTeleportsPerCheck | 2 | Cap per tick |
-| IncludeScavs / IncludePmcs | true | Role filters |
-| ExcludeBosses | true | Skip bosses / followers |
+|---|---|---|
+| Show Bot Population Overlay | true | Show `PMC: X  \|  Bots: Y` in the top-left corner during a raid |
+| Font Size | 16 | Text size (10–36) |
 
-AFK bots are skipped while in combat (`HaveEnemy` / under fire / not at peace).
+PMC = alive AI on the USEC/BEAR side; Bots = every alive AI (scavs, PMCs, bosses, raiders...).
+Human players are not counted.
 
 ## Compatibility
 
-- Additive with vanilla SPT waves
-- Heavy spawn overhauls (ABPS, Pulse, Questing Bots spawn system, etc.) may **stack** population — use one primary spawn mod, or lower this mod’s intervals / slots
-- Client plugin is optional; server alone already keeps mid/late-raid scav + PMC pulses
+- Additive with vanilla SPT waves; the server's alive-bot cap still applies
+- Other spawn overhauls (ABPS, Pulse, Questing Bots spawning, MoreBots, etc.) may **stack**
+  population: lower this mod's intervals / slots if raids get too crowded
+- The 4.0.13 version had an optional client plugin that teleported AFK bots near the player. It
+  is not part of the 4.1 version (the 4.1 client plugin is only the counter overlay)
 
 ## Build from source
 
-Requires **.NET 9** SDK. Client build needs SPT hollowed references under `Client/References/` (`hollowed.dll`, `Comfort.dll`, `spt-reflection.dll`).
+Requires the **.NET 10** SDK.
 
 ```bash
 dotnet build Server/ScavPopulation.csproj -c Release
 dotnet build Client/ScavPopulation.Client.csproj -c Release
 ```
 
-Output lands in `Build/SPT/`.
+The client needs two game DLLs in `Client/References/` (see the README there). Output lands in
+`Build/SPT_Runtime/user/mods/ScavPopulation/` and `Build/BepInEx/plugins/`.
 
 ## License
 

@@ -17,6 +17,8 @@
   "SkipMaps": [
     "laboratory",
     "labyrinth",
-    "hideout"
+    "hideout",
+    "icebreaker",
+    "terminal"
   ]
 }

@@ -1,44 +1,45 @@
 using System.Reflection;
+using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Helpers;
+using SPTarkov.Server.Core.Helpers.Server;
 using SPTarkov.Server.Core.Models.Eft.Common;
-using SPTarkov.Server.Core.Models.Logging;
 using SPTarkov.Server.Core.Models.Spt.Mod;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Path = System.IO.Path;
 
 namespace ScavPopulation;
 
-public record ModMetadata : AbstractModMetadata
+public record ModMetadata : IModMetadata
 {
-    public override string ModGuid { get; init; } = "gadjed.scavpopulation";
-    public override string Name { get; init; } = "Scav Population";
-    public override string Author { get; init; } = "gadjed";
-    public override List<string>? Contributors { get; init; } = null;
-    public override SemanticVersioning.Version Version { get; init; } = new("1.0.0");
-    public override SemanticVersioning.Range SptVersion { get; init; } = new("~4.0.0");
-    public override List<string>? Incompatibilities { get; init; } = null;
-    public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = null;
-    public override string? Url { get; init; } = "https://github.com/gadjed/Scav-population-SPT-mod";
-    public override bool? IsBundleMod { get; init; } = false;
-    public override string? License { get; init; } = "MIT";
+    public string ModGuid { get; init; } = "gadjed.scavpopulation";
+    public string Name { get; init; } = "Scav Population";
+    public string Author { get; init; } = "gadjed";
+    public List<string>? Contributors { get; init; } = null;
+    public SemanticVersioning.Version Version { get; init; } = new("1.1.0");
+    public SemanticVersioning.Range SptVersion { get; init; } = new("~4.1.0");
+    public List<string>? Incompatibilities { get; init; } = null;
+    public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = null;
+    public string? Url { get; init; } = "https://github.com/gadjed/Scav-population-SPT-mod";
+    public bool HasPrepatcher { get; init; } = false;
+    public string License { get; init; } = "MIT";
 }
 
-[Injectable(TypePriority = OnLoadOrder.PostDBModLoader + 2)]
+// PostLoad + 1: after every mod has registered its maps (Icebreaker, Terminal, Labyrinth),
+// so SkipMaps reliably sees them and no later mod can copy our waves into a skipped map.
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
 public class ScavPopulationMod(
     ISptLogger<ScavPopulationMod> logger,
     ModHelper modHelper,
-    DatabaseService databaseService,
+    LocationTable locationTable,
     RandomUtil randomUtil
 ) : IOnLoad
 {
     private const string Tag = "[ScavPopulation]";
 
-    public Task OnLoad()
+    public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         var pathToMod = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());
         var configPath = Path.Combine(pathToMod, "config.json");
@@ -63,11 +64,21 @@ public class ScavPopulationMod(
         var scavWavesAdded = 0;
         var pmcSquadsAdded = 0;
 
-        foreach (var (locationId, location) in databaseService.GetLocations().GetDictionary())
+        foreach (var (locationId, location) in locationTable.GetDictionary())
         {
             var id = locationId.ToLowerInvariant();
-            if (skip.Contains(id) || location?.Base is null)
+            if (location?.Base is null)
             {
+                continue;
+            }
+
+            if (IsSkipped(skip, id, location.Base))
+            {
+                if (config.Debug)
+                {
+                    logger.Info($"{Tag} {id}: skipped (SkipMaps).");
+                }
+
                 continue;
             }
 
@@ -131,10 +142,7 @@ public class ScavPopulationMod(
                 scavWavesAdded += scavAdded;
                 pmcSquadsAdded += pmcAdded;
 
-                logger.LogWithColor(
-                    $"{Tag} {id}: +{scavAdded} scav wave(s), +{pmcAdded} PMC squad(s) across {times.Count} pulse(s) (raid {raidSeconds}s).",
-                    LogTextColor.Cyan
-                );
+                logger.Info($"{Tag} {id}: +{scavAdded} scav wave(s), +{pmcAdded} PMC squad(s) across {times.Count} pulse(s) (raid {raidSeconds}s).");
 
                 if (config.Debug)
                 {
@@ -169,6 +177,14 @@ public class ScavPopulationMod(
         {
             config.PmcDifficulty = "normal";
         }
+    }
+
+    /// <summary>Match SkipMaps against the location key, its base Id and its Name (modded maps).</summary>
+    private static bool IsSkipped(HashSet<string> skip, string key, LocationBase locationBase)
+    {
+        return skip.Contains(key)
+            || (!string.IsNullOrWhiteSpace(locationBase.Id) && skip.Contains(locationBase.Id.Trim()))
+            || (!string.IsNullOrWhiteSpace(locationBase.Name) && skip.Contains(locationBase.Name.Trim()));
     }
 
     private static List<int> BuildPulseTimes(int startAfter, int interval, int raidSeconds)

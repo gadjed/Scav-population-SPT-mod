@@ -5,6 +5,7 @@ Build/
 *.suo
 .vs/
 .idea/
-Client/References/*.dll
+
 *.zip
 .DS_Store
+Client/References/*.dll
